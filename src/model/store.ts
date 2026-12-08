@@ -1,4 +1,4 @@
-import type { AppState, Doc, Selection, TileLayer } from './types'
+import type { AppState, Doc, DrawMode, Drawing, Selection, TileLayer } from './types'
 
 type Listener = (state: AppState) => void
 
@@ -15,6 +15,8 @@ const initial: AppState = {
   showPeaks: false,
   imageOverlays: false,
   vertex: null,
+  drawing: null,
+  drawMode: 'tap',
 }
 
 let state: AppState = initial
@@ -56,7 +58,12 @@ export function setSelection(selection: Selection | null): void {
 }
 
 export function setEditing(editing: boolean): void {
-  update((s) => ({ ...s, editing, vertex: editing ? s.vertex : null }))
+  update((s) => ({
+    ...s,
+    editing,
+    vertex: editing ? s.vertex : null,
+    drawing: editing ? null : s.drawing,
+  }))
 }
 
 /** Turning on 3D leaves editing mode: dragging points on a tilted, draped
@@ -67,7 +74,59 @@ export function setTerrain(terrain: boolean): void {
     terrain,
     editing: terrain ? false : s.editing,
     vertex: terrain ? null : s.vertex,
+    drawing: terrain ? null : s.drawing,
   }))
+}
+
+/** Enter drawing mode. Editing handles would only get in the way of taps. */
+export function startDrawing(target: Drawing['target']): void {
+  update((s) => ({ ...s, editing: false, vertex: null, drawing: { points: [], steps: [], target, saving: false } }))
+}
+
+export function addDrawPoint(point: [number, number]): void {
+  addDrawStroke([point])
+}
+
+/** One undo step for the whole stroke, however many points it kept. */
+export function addDrawStroke(points: [number, number][]): void {
+  if (!points.length) return
+  update((s) =>
+    s.drawing && !s.drawing.saving
+      ? {
+          ...s,
+          drawing: {
+            ...s.drawing,
+            points: [...s.drawing.points, ...points],
+            steps: [...s.drawing.steps, points.length],
+          },
+        }
+      : s,
+  )
+}
+
+/** Remove the last tap, or the whole of the last stroke. */
+export function undoDrawStep(): void {
+  update((s) => {
+    const d = s.drawing
+    const last = d?.steps.at(-1)
+    if (!d || d.saving || last === undefined) return s
+    return {
+      ...s,
+      drawing: { ...d, points: d.points.slice(0, -last), steps: d.steps.slice(0, -1) },
+    }
+  })
+}
+
+export function setDrawMode(drawMode: DrawMode): void {
+  update((s) => (s.drawMode === drawMode ? s : { ...s, drawMode }))
+}
+
+export function setDrawingSaving(): void {
+  update((s) => (s.drawing ? { ...s, drawing: { ...s.drawing, saving: true } } : s))
+}
+
+export function stopDrawing(): void {
+  update((s) => (s.drawing ? { ...s, drawing: null } : s))
 }
 
 export function setVertex(vertex: number | null): void {

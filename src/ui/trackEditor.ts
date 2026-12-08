@@ -12,7 +12,7 @@ import {
 import { hiddenVertexCount } from '../map/trackLayers'
 import { checkpoint } from '../model/history'
 import { patchOverlay } from '../model/commands'
-import { getState, setDocs, setEditing, setSelection, setVertex } from '../model/store'
+import { getState, setDocs, setEditing, setSelection, setVertex, startDrawing } from '../model/store'
 import type { AppState, Selection, Track } from '../model/types'
 import { h } from './dom'
 import { toast } from './toasts'
@@ -29,19 +29,32 @@ export function trackActions(state: AppState, sel: Selection & { kind: 'track' }
   const vertex = state.vertex
   const total = track.geometry.coordinates.length
 
+  const drawOn = h(
+    'button',
+    {
+      title: state.terrain ? '3D 檢視下無法繪製' : '在地圖上點選，接在這條軌跡的終點後面',
+      // Starting over would throw away a draft already on the map.
+      disabled: state.terrain || state.drawing !== null,
+      onclick: () => startDrawing({ docId: sel.docId, trackId: sel.id }),
+    },
+    '從終點繼續畫',
+  )
+
   if (!state.editing) {
     box.append(
       h(
         'button.primary',
-        { onclick: () => setEditing(true) },
+        { onclick: () => setEditing(true), disabled: state.drawing !== null },
         '進入編輯模式',
       ),
+      drawOn,
       h('p.hint', {}, '編輯模式下：拖曳圓點移動、點軌跡線插入新點、點圓點選取該點。'),
     )
     return box
   }
 
   box.append(
+    drawOn,
     h(
       'button',
       {
@@ -197,7 +210,11 @@ export function overlayActions(
 
   if (!state.editing) {
     box.append(
-      h('button.primary', { onclick: () => setEditing(true) }, '進入編輯模式'),
+      h(
+        'button.primary',
+        { onclick: () => setEditing(true), disabled: state.drawing !== null },
+        '進入編輯模式',
+      ),
       h('p.hint', {}, '編輯模式下可拖曳四個藍色角點校正，或拖曳圖面整張移動。'),
     )
     return box

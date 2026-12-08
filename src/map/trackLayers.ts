@@ -1,8 +1,9 @@
 import type { Feature, FeatureCollection, Position } from 'geojson'
 import type { Map as MLMap, GeoJSONSource } from 'maplibre-gl'
 import type { AppState, Track } from '../model/types'
+import { findTrack } from '../model/types'
 import { selectionKey } from '../model/types'
-import { SRC_CORNERS, SRC_TRACKS, SRC_VERTICES, SRC_WAYPOINTS, WAYPOINT_LAYERS } from './mapView'
+import { SRC_CORNERS, SRC_DRAFT, SRC_TRACKS, SRC_VERTICES, SRC_WAYPOINTS, WAYPOINT_LAYERS } from './mapView'
 
 export function featureKey(kind: string, docId: string, id: string): string {
   return `${kind}:${docId}:${id}`
@@ -175,6 +176,34 @@ export function syncCornerLayer(map: MLMap, state: AppState): void {
           properties: { index },
         })
       })
+    }
+  }
+  source.setData({ type: 'FeatureCollection', features })
+}
+
+/**
+ * The route being drawn. When drawing on from a track, the line starts at that
+ * track's last point so the join is visible before anything is saved.
+ */
+export function syncDraftLayer(
+  map: MLMap,
+  state: AppState,
+  /** A freehand stroke still being drawn, shown as part of the line. */
+  live: Position[] = [],
+): void {
+  const source = map.getSource(SRC_DRAFT) as GeoJSONSource | undefined
+  if (!source) return
+  const features: Feature[] = []
+  const drawing = state.drawing
+  if (drawing) {
+    const target = drawing.target && findTrack(state, drawing.target.docId, drawing.target.trackId)
+    const last = target?.geometry.coordinates.at(-1)
+    const line: Position[] = [...(last ? [last] : []), ...drawing.points, ...live]
+    if (line.length >= 2) {
+      features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: line }, properties: {} })
+    }
+    for (const point of drawing.points) {
+      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: point }, properties: {} })
     }
   }
   source.setData({ type: 'FeatureCollection', features })

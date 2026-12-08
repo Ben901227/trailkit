@@ -80,6 +80,20 @@ export type Selection =
   | { kind: 'waypoint'; docId: string; id: string }
   | { kind: 'overlay'; docId: string; id: string }
 
+/** A route being drawn by hand, not yet written into any document. */
+/** Tap to place points, or drag to draw freehand. */
+export type DrawMode = 'tap' | 'free'
+
+export interface Drawing {
+  points: [number, number][]
+  /** How many points each tap or stroke added, so undo removes a whole stroke. */
+  steps: number[]
+  /** Drawing on from the end of this track; null starts a new one. */
+  target: { docId: string; trackId: string } | null
+  /** Waiting on terrain heights before the route is written; the draft is frozen. */
+  saving: boolean
+}
+
 export interface AppState {
   docs: Doc[]
   /**
@@ -109,6 +123,10 @@ export interface AppState {
   imageOverlays: boolean
   /** Index of the point being worked on inside the selected track. */
   vertex: number | null
+  /** Drawing mode, and its draft. Exclusive with `editing`. */
+  drawing: Drawing | null
+  /** Remembered between drawings. */
+  drawMode: DrawMode
 }
 
 export function selectionKey(s: Selection): string {

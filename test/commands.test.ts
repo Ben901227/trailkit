@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   addWaypoint,
+  appendPoints,
   deletePoints,
+  drawnDoc,
   deleteWaypoint,
   insertPoint,
   movePoint,
@@ -140,5 +142,39 @@ describe('waypoints', () => {
 
     out = deleteWaypoint(out, 'd', id)
     expect(out[0]!.waypoints).toHaveLength(0)
+  })
+})
+
+describe('appendPoints', () => {
+  it('adds points after the last one and pads times with null', () => {
+    const out = appendPoints(docs(), 'd', 't', [
+      [4, 4],
+      [5, 5],
+    ])
+    expect(coordsOf(out).slice(-3)).toEqual([[3, 3, 130], [4, 4], [5, 5]])
+    expect(track(out).props.times).toEqual(['a', 'b', 'c', 'd', null, null])
+  })
+
+  it('leaves a track without times without times', () => {
+    const start = docs()
+    start[0]!.tracks[0]!.props = {}
+    const out = appendPoints(start, 'd', 't', [[4, 4]])
+    expect(track(out).props.times).toBeUndefined()
+  })
+})
+
+describe('drawnDoc', () => {
+  it('holds one visible track with the given points', () => {
+    const doc = drawnDoc('手繪路線 1', [[0, 0], [1, 1]], '#123456')
+    expect(doc.name).toBe('手繪路線 1')
+    expect(doc.sourceFormat).toBe('gpx')
+    expect(doc.waypoints).toEqual([])
+    expect(doc.tracks).toHaveLength(1)
+    const t = doc.tracks[0]!
+    expect(t.name).toBe('手繪路線 1')
+    expect(t.visible).toBe(true)
+    expect(t.color).toBe('#123456')
+    expect(t.geometry.coordinates).toEqual([[0, 0], [1, 1]])
+    expect(t.props).toEqual({})
   })
 })

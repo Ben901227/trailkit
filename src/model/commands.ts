@@ -75,6 +75,53 @@ export function insertPoint(
   })
 }
 
+/** Add points after the last one. Drawn points have no time of their own. */
+export function appendPoints(
+  docs: Doc[],
+  docId: string,
+  trackId: string,
+  points: Position[],
+): Doc[] {
+  return mapTrack(docs, docId, trackId, (track) => {
+    const times = track.props.times
+    return {
+      ...track,
+      geometry: {
+        ...track.geometry,
+        coordinates: [...track.geometry.coordinates, ...points],
+      },
+      props: withTimes(
+        track,
+        times && [
+          ...Array.from({ length: track.geometry.coordinates.length }, (_, i) => times[i] ?? null),
+          ...points.map(() => null),
+        ],
+      ),
+    }
+  })
+}
+
+/** A new document holding one track drawn by hand. */
+export function drawnDoc(name: string, points: Position[], color: string): Doc {
+  return {
+    id: newId('doc'),
+    name,
+    sourceFormat: 'gpx',
+    tracks: [
+      {
+        id: newId('trk'),
+        name,
+        color,
+        visible: true,
+        geometry: { type: 'LineString', coordinates: points.slice() },
+        props: {},
+      },
+    ],
+    waypoints: [],
+    overlays: [],
+  }
+}
+
 /** Removes the given indices. A track left with fewer than two points is dropped. */
 export function deletePoints(
   docs: Doc[],

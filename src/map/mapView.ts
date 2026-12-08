@@ -8,6 +8,7 @@ export const SRC_TRACKS = 'tracks'
 export const SRC_WAYPOINTS = 'waypoints'
 export const SRC_VERTICES = 'vertices'
 export const SRC_CORNERS = 'corners'
+export const SRC_DRAFT = 'draft'
 
 function baseStyle(basemap: Basemap): maplibregl.StyleSpecification {
   return {
@@ -26,6 +27,7 @@ function baseStyle(basemap: Basemap): maplibregl.StyleSpecification {
       [SRC_WAYPOINTS]: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       [SRC_VERTICES]: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       [SRC_CORNERS]: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+      [SRC_DRAFT]: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       [SRC_PEAKS]: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
     },
     layers: [
@@ -184,6 +186,27 @@ function baseStyle(basemap: Basemap): maplibregl.StyleSpecification {
         source: SRC_CORNERS,
         filter: ['==', ['geometry-type'], 'Point'],
         paint: { 'circle-radius': 22, 'circle-color': '#000000', 'circle-opacity': 0 },
+      },
+      // The route being drawn: dashed, so it reads as not saved yet.
+      {
+        id: 'draft-line',
+        type: 'line',
+        source: SRC_DRAFT,
+        filter: ['==', ['geometry-type'], 'LineString'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#2f6fed', 'line-width': 3, 'line-dasharray': [2, 1] },
+      },
+      {
+        id: 'draft-point',
+        type: 'circle',
+        source: SRC_DRAFT,
+        filter: ['==', ['geometry-type'], 'Point'],
+        paint: {
+          'circle-radius': 5,
+          'circle-color': '#ffffff',
+          'circle-stroke-color': '#2f6fed',
+          'circle-stroke-width': 2,
+        },
       },
       // Finger-sized target, drawn last so it wins hit-testing over the line.
       {

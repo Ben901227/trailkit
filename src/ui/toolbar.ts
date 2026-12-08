@@ -1,5 +1,5 @@
 import { canRedo, canUndo, redo, undo } from '../model/history'
-import { setEditing, setTerrain } from '../model/store'
+import { setEditing, setTerrain, startDrawing, stopDrawing, undoDrawStep } from '../model/store'
 import type { AppState } from '../model/types'
 import { HELP_URL, clear, h } from './dom'
 import { icon } from './icons'
@@ -30,10 +30,22 @@ export function renderToolbar(host: HTMLElement, state: AppState, hooks: Toolbar
     input.value = ''
   })
 
-  const undoBtn = h('button.icon', { title: '復原 (⌘Z)', onclick: () => undo() }, icon('undo'))
+  // While drawing, undo means the draft's last tap or stroke — as ⌘Z does — so a phone
+  // user never reverts an earlier file change with a draft still on the map.
+  const drawing = state.drawing
+  const undoBtn = h(
+    'button.icon',
+    {
+      title: drawing ? '撤銷上一步 (⌘Z)' : '復原 (⌘Z)',
+      onclick: () => (drawing ? undoDrawStep() : undo()),
+    },
+    icon('undo'),
+  )
   const redoBtn = h('button.icon', { title: '重做 (⇧⌘Z)', onclick: () => redo() }, icon('redo'))
-  ;(undoBtn as HTMLButtonElement).disabled = !canUndo()
-  ;(redoBtn as HTMLButtonElement).disabled = !canRedo()
+  ;(undoBtn as HTMLButtonElement).disabled = drawing
+    ? !drawing.points.length || drawing.saving
+    : !canUndo()
+  ;(redoBtn as HTMLButtonElement).disabled = drawing !== null || !canRedo()
 
   const collapsed = isSidebarCollapsed()
 
@@ -60,13 +72,26 @@ export function renderToolbar(host: HTMLElement, state: AppState, hooks: Toolbar
       {
         title: state.terrain ? '3D 檢視下無法編輯' : '編輯選取的項目',
         onclick: () => setEditing(!state.editing),
-        disabled: state.terrain,
+        disabled: state.terrain || state.drawing !== null,
       },
       state.editing ? '編輯中' : '編輯',
     ),
     h(
+      'button' + (state.drawing ? '.primary' : ''),
+      {
+        title: state.terrain ? '3D 檢視下無法繪製' : '在地圖上點出新路線',
+        onclick: () => (state.drawing ? stopDrawing() : startDrawing(null)),
+        disabled: state.terrain || state.drawing?.saving === true,
+      },
+      state.drawing ? '繪製中' : '繪製',
+    ),
+    h(
       'button' + (state.terrain ? '.primary' : ''),
-      { title: '3D 地形檢視（只能瀏覽）', onclick: () => setTerrain(!state.terrain) },
+      {
+        title: state.drawing ? '繪製中無法切換 3D' : '3D 地形檢視（只能瀏覽）',
+        onclick: () => setTerrain(!state.terrain),
+        disabled: state.drawing !== null,
+      },
       '3D',
     ),
     h('button', { onclick: hooks.fitAll, title: '縮放到全部內容' }, '全覽'),

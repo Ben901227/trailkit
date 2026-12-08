@@ -11,7 +11,7 @@ import { PEAK_LAYERS, ensurePeaks } from './map/peaks'
 import { closeWaypointPopup, showPeakPopup, showPointPopup, showWaypointPopup } from './map/waypointPopup'
 import { distanceAlong, elevationOf, nearestPointOnTrack, terrainElevation } from './map/elevation'
 import { syncTileLayers } from './map/tileLayers'
-import { syncCornerLayer, syncTrackLayers, syncVertexLayer, visiblePositions } from './map/trackLayers'
+import { syncCornerLayer, syncDraftLayer, syncTrackLayers, syncVertexLayer, visiblePositions } from './map/trackLayers'
 import { bounds, formatDistance, formatTime } from './model/stats'
 import { checkpoint, onHistoryChange, redo, undo } from './model/history'
 import { loadLayerPreferences, saveLayerPreferences } from './model/persist'
@@ -20,6 +20,8 @@ import { addDocs, addLayers, getState, setSelection, subscribe } from './model/s
 import { findTrack, findWaypoint, selectionKey, type AppState, type Selection } from './model/types'
 import { installCameraTool } from './edit/cameraTool'
 import { installVertexTool } from './edit/vertexTool'
+import { installDrawTool } from './edit/drawTool'
+import { renderDrawBar } from './ui/drawBar'
 import { openExportDialog } from './ui/exportDialog'
 import { openMergeDialog } from './ui/mergeDialog'
 import { renderPanel, setTab, togglePanel } from './ui/panel'
@@ -31,6 +33,7 @@ import { renderToolbar } from './ui/toolbar'
 const mapEl = document.getElementById('map') as HTMLElement
 const panelEl = document.getElementById('panel') as HTMLElement
 const toolbarEl = document.getElementById('toolbar') as HTMLElement
+const drawBarEl = document.getElementById('drawbar') as HTMLElement
 initToasts(document.getElementById('toasts') as HTMLElement)
 
 let lastBasemapId = `${getState().basemapId}|`
@@ -38,6 +41,7 @@ let map: MLMap | null = null
 // Map sources only exist once the style has loaded; renders before that are UI-only.
 let styleReady = false
 let terrainOn = false
+let drawingCursor = false
 
 function positionsFor(state: AppState, sel: Selection) {
   const doc = state.docs.find((d) => d.id === sel.docId)
@@ -195,6 +199,13 @@ function syncMap(state: AppState): void {
   syncTrackLayers(map, state)
   syncVertexLayer(map, state)
   syncCornerLayer(map, state)
+  syncDraftLayer(map, state)
+  // Only on a change of mode, so a hover pointer set meanwhile is left alone.
+  const drawing = state.drawing !== null
+  if (drawing !== drawingCursor) {
+    drawingCursor = drawing
+    map.getCanvas().style.cursor = drawing ? 'crosshair' : ''
+  }
   syncTileLayers(map, state)
   syncOverlayLayers(map, state)
 }
@@ -218,6 +229,7 @@ function render(state: AppState): void {
     },
   })
   renderPanel(panelEl, state, hooks)
+  renderDrawBar(drawBarEl, state)
   scheduleMapSync(state)
 }
 
@@ -353,6 +365,8 @@ function start(): void {
 
   map.on('click', (e) => {
     const state = getState()
+    // The draw tool owns every tap while drawing, tracks and waypoints included.
+    if (state.drawing) return
     const hits = hitTest(e.point)
 
     if (state.editing) {
@@ -384,8 +398,10 @@ function start(): void {
   })
 
   for (const layer of ['waypoint-hit', 'track-hit']) {
-    map.on('mouseenter', layer, () => (map!.getCanvas().style.cursor = 'pointer'))
-    map.on('mouseleave', layer, () => (map!.getCanvas().style.cursor = ''))
+    // While drawing, a tap on a track adds a point rather than selecting it.
+    const idle = () => (getState().drawing ? 'crosshair' : '')
+    map.on('mouseenter', layer, () => (map!.getCanvas().style.cursor = getState().drawing ? 'crosshair' : 'pointer'))
+    map.on('mouseleave', layer, () => (map!.getCanvas().style.cursor = idle()))
   }
 
   // Handy for poking at the map from the dev console; never shipped.
@@ -393,6 +409,14 @@ function start(): void {
 
   installCameraTool(map)
   installVertexTool(map)
+  installDrawTool(map)
+  // On a phone the open sheet covers most of the map you are about to tap on.
+  let wasDrawing = false
+  subscribe((state) => {
+    const drawing = state.drawing !== null
+    if (drawing && !wasDrawing) togglePanel(panelEl, false)
+    wasDrawing = drawing
+  })
   loadLayerPreferences()
   void restoreSession()
 
